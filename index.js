@@ -152,10 +152,23 @@ app.get('/', (req, res) => {
             return \`\${h}h \${m}m \${s}s\`;
           };
 
+          const pollDelay = 5000;
+          const requestTimeout = 8000;
+          let timer;
+          let active;
+          const current = controller => active === controller && !controller.signal.aborted;
+
           const updateStats = async () => {
+            timer = undefined;
+            if (document.hidden || active) return;
+            const controller = new AbortController();
+            active = controller;
+            const timeout = setTimeout(() => controller.abort(), requestTimeout);
             try {
-              const res = await fetch('/health');
+              const res = await fetch('/health', { signal: controller.signal });
+              if (!res.ok) throw new Error('Health request failed');
               const data = await res.json();
+              if (!current(controller)) return;
               
               const statusText = document.getElementById('status-text');
               const uptimeText = document.getElementById('uptime-text');
@@ -187,14 +200,30 @@ app.get('/', (req, res) => {
               }
 
             } catch (e) {
+              if (active !== controller) return;
               document.getElementById('status-text').innerText = 'System Offline';
               document.getElementById('live-indicator').style.color = '#64748b'; // Grey
+            } finally {
+              clearTimeout(timeout);
+              if (active === controller) {
+                active = undefined;
+                if (!document.hidden) timer = setTimeout(updateStats, pollDelay);
+              }
             }
           };
 
-          // Poll every 1 second
-          setInterval(updateStats, 1000);
-          updateStats();
+          document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+              clearTimeout(timer);
+              timer = undefined;
+              const previous = active;
+              active = undefined;
+              previous?.abort();
+            } else if (timer === undefined && !active) {
+              void updateStats();
+            }
+          });
+          void updateStats();
         </script>
       </body>
     </html>
