@@ -1,3 +1,4 @@
+const { reportFailure } = require('./monitor.js');
 const mineflayer = require('mineflayer');
 const { Movements, pathfinder, goals } = require('mineflayer-pathfinder');
 const { GoalBlock } = goals;
@@ -474,6 +475,7 @@ function createBot() {
     });
 
     bot.on('error', (err) => {
+      reportFailure(err);
       console.log(`[Bot] Error: ${err.message}`);
       botState.errors.push({ type: 'error', message: err.message, time: Date.now() });
       // Don't immediately reconnect on error - let 'end' event handle it
@@ -854,6 +856,7 @@ function sendDiscordWebhook(content, color = 0x0099ff) {
 // CRASH RECOVERY - IMMORTAL MODE
 // ============================================================
 process.on('uncaughtException', (err) => {
+  reportFailure(err);
   console.log(`[FATAL] Uncaught Exception: ${err.message}`);
   // console.log(err.stack); // Optional: keep logs cleaner
   botState.errors.push({ type: 'uncaught', message: err.message, time: Date.now() });
@@ -871,6 +874,7 @@ process.on('uncaughtException', (err) => {
 });
 
 process.on('unhandledRejection', (reason, promise) => {
+  reportFailure(reason);
   console.log(`[FATAL] Unhandled Rejection: ${reason}`);
   botState.errors.push({ type: 'rejection', message: String(reason), time: Date.now() });
   // Do not exit.
